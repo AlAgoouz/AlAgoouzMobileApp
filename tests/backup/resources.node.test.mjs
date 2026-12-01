@@ -5,7 +5,14 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import os from 'node:os';
 import {join,resolve,sep} from 'node:path';
 import {gzipSync} from 'node:zlib';
-import {storagePath,resourceFile,validateArchiveEntries,downloadStorage,vaultRecoverySQL,assertStorageCoverage,writeRecoveryConfig} from '../../scripts/backup/resources.mjs';
+import {storagePath,resourceFile,validateArchiveEntries,downloadStorage,vaultRecoverySQL,assertStorageCoverage,assertRequiredBackupTables,requiredBackupTables,writeRecoveryConfig} from '../../scripts/backup/resources.mjs';
+test('required backup table check verifies auth.users, store header and all 17 authoritative partitions',()=>{
+  const complete=requiredBackupTables.map((entry,index)=>`${index+1}; 0 0 TABLE DATA ${entry} postgres`).join('\n');
+  assert.doesNotThrow(()=>assertRequiredBackupTables(complete));
+  assert.throws(()=>assertRequiredBackupTables('1; 0 0 TABLE DATA auth users postgres\n2; 0 0 TABLE DATA public bon_elagouz_store postgres'),/BACKUP_REQUIRED_TABLES_MISSING/);
+  const missingPartition=complete.replace('TABLE DATA bon_erp_private erp_doc_items','TABLE DATA bon_erp_private erp_doc_other');
+  assert.throws(()=>assertRequiredBackupTables(missingPartition),/BACKUP_REQUIRED_TABLES_MISSING/);
+});
 test('unexported advanced Storage data or incomplete multipart uploads refuse a complete-backup claim',()=>{
  assert.doesNotThrow(()=>assertStorageCoverage(query=>query.includes('information_schema')?['buckets','objects','migrations','buckets_vectors','s3_multipart_uploads']:0));
  assert.throws(()=>assertStorageCoverage(query=>query.includes('information_schema')?['buckets','objects','future_versions']:1),/ADVANCED_STORAGE_EXPORT_REQUIRED/);

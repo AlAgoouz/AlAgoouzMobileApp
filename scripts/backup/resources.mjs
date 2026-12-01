@@ -10,6 +10,20 @@ export const project='srinizbfqozvdqsuvvbc';
 export const publicKey='sb_publishable_KTZ5q4aKE4Y3wEDdjbjyCQ_GAwL_BmS';
 export const storageSnapshotSQL="select jsonb_build_object('buckets',coalesce((select jsonb_agg(to_jsonb(b) order by id) from storage.buckets b),'[]'::jsonb),'objects',coalesce((select jsonb_agg(to_jsonb(o)-'last_accessed_at' order by id) from storage.objects o),'[]'::jsonb));";
 export const vaultSnapshotSQL="select bon_erp_private.export_vault_secrets();";
+export const requiredBackupTables=[
+  'auth users',
+  'bon_erp_private erp_store_header',
+  ...[
+    'items','production_batches','purchase_invoices','sales_invoices','suppliers',
+    'customers','expenses','partners','audit_logs','shifts','employees','employee_transactions',
+    'stocktaking_records','account_payments','cashier_days','financial_openings','catalog_name_drafts',
+  ].map(section=>'bon_erp_private erp_doc_'+section),
+];
+export function assertRequiredBackupTables(listing){
+  if(typeof listing!=='string'||requiredBackupTables.some(entry=>!listing.includes('TABLE DATA '+entry))){
+    throw new Error('BACKUP_REQUIRED_TABLES_MISSING');
+  }
+}
 export function assertStorageCoverage(query){
   const tables=query("select coalesce(jsonb_agg(table_name),'[]'::jsonb) from information_schema.tables where table_schema='storage' and table_type='BASE TABLE';");
   for(const table of tables){

@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync,mkdirSync,existsSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {encryptFile,decryptFile,sha256} from './archive.mjs';
-import {storageSnapshotSQL,vaultSnapshotSQL,storageReaderToken,downloadStorage,writeRecoveryConfig,assertStorageCoverage} from './resources.mjs';
+import {storageSnapshotSQL,vaultSnapshotSQL,storageReaderToken,downloadStorage,writeRecoveryConfig,assertStorageCoverage,assertRequiredBackupTables} from './resources.mjs';
 import {captureProviderSettings} from './provider-settings.mjs';
 
 const project=process.env.AGOUZ_SUPABASE_PROJECT_REF || 'srinizbfqozvdqsuvvbc';
@@ -74,7 +74,7 @@ try{
   if(process.env.AGOUZ_REQUIRE_PROVIDER_SETTINGS==='true'&&!providerSettings)throw Error('BACKUP_PROVIDER_SETTINGS_NOT_CONFIGURED');
   writeRecoveryConfig(work,providerSettings);
   const listing=run(pgTool('pg_restore'),['--list',join(work,'database.dump')]);
-  if(!listing.includes('TABLE DATA auth users')||!listing.includes('TABLE DATA public bon_elagouz_store')) throw new Error('BACKUP_REQUIRED_TABLES_MISSING');
+  assertRequiredBackupTables(listing);
   run('git',['archive','--format=tar','--output',join(work,'source.tar'),'HEAD']);
   const hashes={...storageHashes};for(const file of ['database.dump','roles.sql','source.tar','storage-index.json','vault-secrets.json','recovery-config.json']) hashes[file]=await sha256(join(work,file));
   const manifest={format:'agouz-full-logical-backup',version:2,project,generation,createdAt:new Date().toISOString(),sourceCommit:run('git',['rev-parse','HEAD']).trim(),inventory,files:hashes,restoreVerified:false,coverage:['PostgreSQL schema and data including Supabase Auth','database roles without database-role passwords','committed application source','Storage object bytes, bucket metadata and file ownership','portable Vault secrets re-encrypted with the restore target key','recovery configuration and Storage reader identity when configured'],limitations:['Supply the archive encryption key and backup connection credentials separately.','Provider settings require a configured settings export; secret values unavailable from a provider must have an escrow source.','Versioned or archived Storage objects and PostgreSQL large objects fail closed until supported.']};
